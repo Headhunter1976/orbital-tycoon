@@ -92,44 +92,13 @@ function parseSave(raw) {
   }
 }
 
-// Wyznacza jedną aktywną kartę. onActive rusza od razu albo po zamknięciu karty,
-// która grała wcześniej; w tym drugim przypadku najpierw wywoływane jest onWaiting.
-// Blokada trwa do zamknięcia karty. Bez Web Locks (np. strona po http) karta
-// jest aktywna od razu, a nadpisaniom zapobiega samo isStale().
-export async function claimWriter(
-  { onActive, onWaiting },
-  locks = globalThis.navigator?.locks,
-) {
-  let active = false;
-  const activate = () => {
-    active = true;
-    onActive();
-  };
-  const hold = () => {
-    activate();
-    return new Promise(() => {});
-  };
-
-  if (!locks) {
-    activate();
-    return;
-  }
-  try {
-    await locks.request(WRITER_LOCK_NAME, { ifAvailable: true }, (lock) => lock && hold());
-    onWaiting();
-    await locks.request(WRITER_LOCK_NAME, hold);
-  } catch (error) {
-    if (active) throw error;
-    console.error('Blokada karty jest niedostępna', error);
-    activate();
-  }
-}
-
-// Dostęp do zapisu z jednej karty.
+// Dostęp do zapisu z jednej karty. Bez wyłącznej blokady sesja tylko czyta:
+// localStorage nie pozwala niepodzielnie sprawdzić i nadpisać zapisu.
 export function createSaveSession() {
   // Oryginał jest chroniony, gdy nadpisanie mogłoby bezpowrotnie usunąć postęp:
   // nie ma jego kopii albo pochodzi z nowszej wersji gry.
   let originalProtected = false;
+  let hasWriterLock = false;
   // Treść zapisu ostatnio odczytana lub zapisana przez tę kartę. Pełni rolę
   // rewizji: inna treść w pamięci oznacza, że zapisał ktoś inny.
   let knownRaw = null;
@@ -137,6 +106,34 @@ export function createSaveSession() {
   const isStale = () => localStorage.getItem(SAVE_KEY) !== knownRaw;
 
   return {
+    // Ubiega się o wyłączne prawo do zapisu, ważne do zamknięcia karty.
+    // onActive: karta ma blokadę i może zapisywać
+    // onWaiting: gra działa w innej karcie, onActive nadejdzie po jej zamknięciu
+    // onUnavailable: przeglądarka nie daje blokad, karta pozostaje tylko do odczytu
+    async claimWriter(
+      { onActive, onWaiting, onUnavailable },
+      locks = globalThis.navigator?.locks,
+    ) {
+      if (!locks) {
+        onUnavailable();
+        return;
+      }
+      const hold = () => {
+        hasWriterLock = true;
+        onActive();
+        return new Promise(() => {});
+      };
+      try {
+        await locks.request(WRITER_LOCK_NAME, { ifAvailable: true }, (lock) => lock && hold());
+        onWaiting();
+        await locks.request(WRITER_LOCK_NAME, hold);
+      } catch (error) {
+        hasWriterLock = false;
+        console.error('Blokada zapisu jest niedostępna', error);
+        onUnavailable();
+      }
+    },
+
     // Czy zapis zmienił się poza tą kartą.
     isStale() {
       try {
@@ -153,6 +150,17 @@ export function createSaveSession() {
       originalProtected = false;
     },
 
+    // Odczytuje stan do podglądu, niczego nie zapisując.
+    peek() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        return raw === null ? createInitialState() : parseSave(raw).state;
+      } catch {
+        return createInitialState();
+      }
+    },
+
+    // Wczytuje grę w aktywnej karcie i w razie potrzeby tworzy kopię oryginału.
     // status: 'new' | 'loaded' | 'repaired' | 'corrupted' | 'newer' | 'unavailable'
     // backedUp: czy oryginał niewczytany w całości ma kopię
     load() {
@@ -173,8 +181,9 @@ export function createSaveSession() {
       return { state, status, backedUp };
     },
 
-    // Zwraca 'saved' | 'stale' | 'protected' | 'failed'.
+    // Zwraca 'saved' | 'readonly' | 'stale' | 'protected' | 'failed'.
     save(state) {
+      if (!hasWriterLock) return 'readonly';
       try {
         if (isStale()) return 'stale';
         if (originalProtected) return 'protected';
@@ -188,8 +197,9 @@ export function createSaveSession() {
       }
     },
 
-    // Usuwa zapis na wyraźne życzenie gracza. Zwraca 'reset' | 'stale' | 'failed'.
+    // Usuwa zapis na wyraźne życzenie gracza. Zwraca 'reset' | 'readonly' | 'stale' | 'failed'.
     reset() {
+      if (!hasWriterLock) return 'readonly';
       try {
         if (isStale()) return 'stale';
         localStorage.removeItem(SAVE_KEY);

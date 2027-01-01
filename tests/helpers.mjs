@@ -13,3 +13,44 @@ export function createFakeStorage({ quota = Infinity } = {}) {
     removeItem: (key) => data.delete(key),
   };
 }
+
+// Atrapa Web Locks z jedną blokadą; release() odpowiada zamknięciu karty.
+export function createFakeLocks() {
+  let held = false;
+  const queue = [];
+  const grant = (callback) => {
+    held = true;
+    return callback({});
+  };
+  return {
+    async request(name, ...args) {
+      const callback = args.pop();
+      if (!held) return grant(callback);
+      if (args[0]?.ifAvailable) return callback(null);
+      return new Promise((resolve) => {
+        queue.push(() => resolve(grant(callback)));
+      });
+    },
+    release() {
+      held = false;
+      queue.shift()?.();
+    },
+  };
+}
+
+// Ubiega się o zapis i zwraca listę otrzymanych sygnałów: active, waiting, unavailable.
+export async function claim(session, locks) {
+  const events = [];
+  session.claimWriter(
+    {
+      onActive: () => events.push('active'),
+      onWaiting: () => events.push('waiting'),
+      onUnavailable: () => events.push('unavailable'),
+    },
+    locks,
+  );
+  await settle();
+  return events;
+}
+
+export const settle = () => new Promise((resolve) => setImmediate(resolve));

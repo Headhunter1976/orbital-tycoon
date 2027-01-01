@@ -169,6 +169,10 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
     },
     showWaitingNotice: () =>
       showNotice('Gra jest otwarta w innej karcie. Zamknij tamtą, a ta przejmie grę.'),
+    showUnavailableNotice: () =>
+      showNotice(
+        'Tryb tylko do odczytu: przeglądarka nie pozwala bezpiecznie zapisywać gry. Otwórz stronę przez HTTPS lub localhost w aktualnej przeglądarce.',
+      ),
     showStaleNotice: (onReload) =>
       showNotice(
         'Zapis zmienił się w innej karcie. Ta jest wstrzymana, żeby go nie nadpisać.',

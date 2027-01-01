@@ -2,7 +2,7 @@
 import { AUTOSAVE_INTERVAL_MS } from './config.js';
 import { buyBuilding, createInitialState, startLoop, tick } from './engine.js';
 import { sellResource } from './market.js';
-import { claimWriter, createSaveSession } from './storage.js';
+import { createSaveSession } from './storage.js';
 import { createUI } from './ui.js';
 
 const session = createSaveSession();
@@ -82,13 +82,18 @@ const ui = createUI({
   },
 });
 
-claimWriter({
+// Karta bez prawa do zapisu pokazuje ostatni zapis, ale nie gra.
+function showReadOnly(showNotice) {
+  active = false;
+  state = session.peek();
+  showNotice();
+  render();
+}
+
+session.claimWriter({
   onActive: start,
-  onWaiting() {
-    state = session.load().state;
-    ui.showWaitingNotice();
-    render();
-  },
+  onWaiting: () => showReadOnly(ui.showWaitingNotice),
+  onUnavailable: () => showReadOnly(ui.showUnavailableNotice),
 });
 
 startLoop((deltaSeconds) => {
@@ -109,5 +114,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', autosave);
 // Strona przywrócona z pamięci przeglądarki mogła stracić blokadę i mieć stary stan.
 window.addEventListener('pageshow', (event) => {
-  if (event.persisted) window.location.reload();
+  if (!event.persisted) return;
+  active = false;
+  window.location.reload();
 });
