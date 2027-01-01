@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Orbital Tycoon</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='4' fill='%23ffb454'/><ellipse cx='8' cy='8' rx='7' ry='2.5' fill='none' stroke='%237fd1c7'/></svg>">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Orbital Tycoon</h1>
+    <p class="credits"><span id="credits">0</span> kr</p>
+  </header>
+
+  <div id="notice" class="notice" role="alert" hidden>
+    <p id="notice-text"></p>
+    <button type="button" id="notice-action"></button>
+  </div>
+
+  <main class="console">
+    <section class="panel" aria-labelledby="resources-title">
+      <h2 id="resources-title">Magazyn</h2>
+      <ul id="resources" class="rows"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="buildings-title">
+      <h2 id="buildings-title">Budynki</h2>
+      <ul id="buildings" class="rows"></ul>
+    </section>
+
+    <section class="panel panel-log" aria-labelledby="log-title">
+      <h2 id="log-title">Dziennik</h2>
+      <ol id="log" class="log" role="log" tabindex="0" aria-labelledby="log-title"></ol>
+    </section>
+  </main>
+
+  <footer class="actions">
+    <button type="button" id="save">Zapisz grę</button>
+    <button type="button" id="reset" class="danger">Resetuj grę</button>
+  </footer>
+
+  <noscript>Gra wymaga włączonej obsługi JavaScript.</noscript>
+
+  <template id="resource-template">
+    <li class="row">
+      <span class="row-name" data-field="name"></span>
+      <span class="row-value" data-field="amount"></span>
+      <span class="row-detail"><span data-field="rate"></span> · <span data-field="price"></span></span>
+      <button type="button" data-field="sell"></button>
+    </li>
+  </template>
+
+  <template id="building-template">
+    <li class="row">
+      <span class="row-name" data-field="name"></span>
+      <span class="row-value" data-field="count"></span>
+      <span class="row-detail" data-field="output"></span>
+      <button type="button" data-field="buy"></button>
+    </li>
+  </template>
+</body>
+</html>
