@@ -58,6 +58,25 @@ h1 {
   font-weight: 700;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem var(--gap);
+  margin-top: var(--gap);
+  padding: 0.75rem var(--gap);
+  border: 1px solid var(--accent);
+}
+
+.notice p {
+  flex: 1 1 18rem;
+}
+
 .console {
   display: grid;
   gap: var(--gap);

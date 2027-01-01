@@ -64,61 +64,87 @@ export function sanitize(data) {
   return { state, repaired };
 }
 
-// Surowy zapis, którego nie da się wczytać w całości, trafia do kopii,
-// zanim autozapis go nadpisze.
+// Kopiuje surowy zapis, którego nie da się wczytać w całości.
+// Zwraca true tylko wtedy, gdy kopia na pewno istnieje.
 function backup(raw) {
   try {
     localStorage.setItem(SAVE_BACKUP_KEY, raw);
+    return localStorage.getItem(SAVE_BACKUP_KEY) === raw;
   } catch (error) {
     console.error('Nie udało się utworzyć kopii zapisu', error);
+    return false;
   }
 }
 
-// status: 'new' | 'loaded' | 'repaired' | 'corrupted' | 'newer' | 'unavailable'
-export function loadGame() {
-  let raw;
-  try {
-    raw = localStorage.getItem(SAVE_KEY);
-  } catch {
-    return { state: createInitialState(), status: 'unavailable' };
-  }
-  if (raw === null) return { state: createInitialState(), status: 'new' };
-
+function parseSave(raw) {
   try {
     const data = JSON.parse(raw);
     if (!isRecord(data) || !Number.isInteger(data.saveVersion) || data.saveVersion < 1) {
       throw new Error('Nieprawidłowa struktura zapisu');
     }
-    if (data.saveVersion > SAVE_VERSION) {
-      backup(raw);
-      return { state: createInitialState(), status: 'newer' };
-    }
+    if (data.saveVersion > SAVE_VERSION) return { state: createInitialState(), status: 'newer' };
     const { state, repaired } = sanitize(migrate(data));
-    if (repaired) backup(raw);
     return { state, status: repaired ? 'repaired' : 'loaded' };
   } catch (error) {
     console.error('Nie udało się wczytać zapisu', error);
-    backup(raw);
     return { state: createInitialState(), status: 'corrupted' };
   }
 }
 
-export function saveGame(state) {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ saveVersion: SAVE_VERSION, ...state }));
-    return true;
-  } catch (error) {
-    console.error('Nie udało się zapisać gry', error);
-    return false;
-  }
-}
+// Dostęp do zapisu z jednej karty.
+export function createSaveSession() {
+  // Oryginał jest chroniony, gdy nadpisanie mogłoby bezpowrotnie usunąć postęp:
+  // nie ma jego kopii albo pochodzi z nowszej wersji gry.
+  let originalProtected = false;
 
-// Usuwa zapis i zwraca świeży stan.
-export function resetGame() {
-  try {
-    localStorage.removeItem(SAVE_KEY);
-  } catch (error) {
-    console.error('Nie udało się usunąć zapisu', error);
-  }
-  return createInitialState();
+  return {
+    isOriginalProtected: () => originalProtected,
+
+    // Zgoda gracza na nadpisanie chronionego oryginału.
+    allowOverwrite() {
+      originalProtected = false;
+    },
+
+    // status: 'new' | 'loaded' | 'repaired' | 'corrupted' | 'newer' | 'unavailable'
+    // backedUp: czy oryginał niewczytany w całości ma kopię
+    load() {
+      originalProtected = false;
+      let raw;
+      try {
+        raw = localStorage.getItem(SAVE_KEY);
+      } catch {
+        return { state: createInitialState(), status: 'unavailable', backedUp: false };
+      }
+      if (raw === null) return { state: createInitialState(), status: 'new', backedUp: false };
+
+      const { state, status } = parseSave(raw);
+      const backedUp = status !== 'loaded' && backup(raw);
+      originalProtected = status === 'newer' || (status !== 'loaded' && !backedUp);
+      return { state, status, backedUp };
+    },
+
+    // Zwraca 'saved' | 'protected' | 'failed'.
+    save(state) {
+      if (originalProtected) return 'protected';
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({ saveVersion: SAVE_VERSION, ...state }));
+        return 'saved';
+      } catch (error) {
+        console.error('Nie udało się zapisać gry', error);
+        return 'failed';
+      }
+    },
+
+    // Usuwa zapis na wyraźne życzenie gracza. Zwraca 'reset' | 'failed'.
+    reset() {
+      try {
+        localStorage.removeItem(SAVE_KEY);
+      } catch (error) {
+        console.error('Nie udało się usunąć zapisu', error);
+        return 'failed';
+      }
+      originalProtected = false;
+      return 'reset';
+    },
+  };
 }

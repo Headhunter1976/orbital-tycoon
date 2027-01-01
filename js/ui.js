@@ -57,6 +57,8 @@ function createRow(templateId, container) {
 export function createUI({ onBuy, onSell, onSave, onReset }) {
   const credits = byId('credits');
   const log = byId('log');
+  const notice = byId('notice');
+  const noticeAction = byId('notice-action');
   const resourceRows = {};
   const buildingRows = {};
 
@@ -106,6 +108,13 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
     }
   }
 
+  function showNotice(text, actionLabel, onAction) {
+    byId('notice-text').textContent = text;
+    noticeAction.textContent = actionLabel;
+    noticeAction.onclick = onAction;
+    notice.hidden = false;
+  }
+
   function addLog(message, level = 'info') {
     const entry = document.createElement('li');
     const time = document.createElement('time');
@@ -118,13 +127,16 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
 
   return {
     render,
-    logLoad(status) {
+    logLoad({ status, backedUp }) {
+      const backupInfo = backedUp
+        ? 'Oryginał jest w kopii.'
+        : 'Nie udało się utworzyć kopii oryginału.';
       const messages = {
         new: ['Stacja gotowa. Kup pierwszą wiertnicę.'],
         loaded: ['Zapis wczytany.'],
-        repaired: ['Zapis zawierał błędne dane. Naprawiono go, oryginał jest w kopii.', 'warn'],
-        corrupted: ['Zapis jest uszkodzony. Nowa gra, oryginał jest w kopii.', 'error'],
-        newer: ['Zapis pochodzi z nowszej wersji gry. Nowa gra, oryginał jest w kopii.', 'error'],
+        repaired: [`Zapis zawierał błędne dane i został naprawiony. ${backupInfo}`, 'warn'],
+        corrupted: [`Zapis jest uszkodzony. Nowa gra. ${backupInfo}`, 'error'],
+        newer: [`Zapis pochodzi z nowszej wersji gry. Nowa gra. ${backupInfo}`, 'error'],
         unavailable: ['Przeglądarka blokuje zapis. Postęp zniknie po zamknięciu karty.', 'error'],
       };
       addLog(...messages[status]);
@@ -134,10 +146,33 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
       addLog(
         `Sprzedano: ${RESOURCES[id].name}, ${formatAmount(quantity)} szt. za ${formatAmount(value)} kr.`,
       ),
-    logSave(ok) {
-      if (ok) addLog('Gra zapisana.');
-      else addLog('Nie udało się zapisać gry.', 'error');
+    logSave(result) {
+      const messages = {
+        saved: ['Gra zapisana.'],
+        protected: ['Zapis jest wstrzymany, żeby nie nadpisać oryginału.', 'warn'],
+        failed: ['Nie udało się zapisać gry.', 'error'],
+      };
+      addLog(...messages[result]);
     },
-    logReset: () => addLog('Zapis usunięty. Nowa gra.'),
+    logReset(result) {
+      if (result === 'reset') addLog('Zapis usunięty. Nowa gra.');
+      else addLog('Nie udało się usunąć zapisu. Gra toczy się dalej.', 'error');
+    },
+
+    hideNotice() {
+      notice.hidden = true;
+    },
+    showProtectedNotice(backedUp, onOverwrite) {
+      const risk = backedUp
+        ? 'Jego kopia zostanie w przeglądarce.'
+        : 'Nie ma kopii, więc oryginał przepadnie.';
+      showNotice(
+        'Zapis gry jest wstrzymany, żeby nie nadpisać poprzedniego zapisu. Bieżący postęp zniknie po zamknięciu karty.',
+        'Nadpisz poprzedni zapis',
+        () => {
+          if (window.confirm(`Nadpisać poprzedni zapis bieżącą grą? ${risk}`)) onOverwrite();
+        },
+      );
+    },
   };
 }
