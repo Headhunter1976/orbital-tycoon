@@ -1,5 +1,10 @@
-import { MAX_CREDITS, MAX_RESOURCE_AMOUNT, RESOURCES } from './config.js';
-import { isValidAmount, isValidCredits } from './engine.js';
+import { BUILDINGS, MAX_CREDITS, MAX_RESOURCE_AMOUNT, RESOURCES } from './config.js';
+import {
+  getBuildingCost,
+  getProductionRates,
+  isValidAmount,
+  isValidCredits,
+} from './engine.js';
 
 const NO_SALE = { quantity: 0, value: 0 };
 
@@ -33,4 +38,16 @@ export function sellResource(state, resourceId) {
   state.resources[resourceId] -= quote.quantity;
   state.credits += quote.value;
   return quote;
+}
+
+// Gracz utknął, gdy nic nie produkuje, a saldo wraz ze sprzedażą całego zapasu
+// nie wystarcza na najtańszy budynek.
+export function isStuck(state) {
+  if (Object.values(getProductionRates(state)).some((rate) => rate > 0)) return false;
+  const stockValue = Object.keys(RESOURCES).reduce(
+    (sum, id) => sum + getSaleQuote(state, id).value,
+    0,
+  );
+  const cheapest = Math.min(...Object.keys(BUILDINGS).map((id) => getBuildingCost(state, id)));
+  return state.credits + stockValue < cheapest;
 }

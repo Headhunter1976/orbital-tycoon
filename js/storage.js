@@ -5,8 +5,10 @@ import {
   SAVE_BACKUP_KEY,
   SAVE_KEY,
   SAVE_VERSION,
+  STARTING_CREDITS,
 } from './config.js';
 import { createInitialState, isValidAmount } from './engine.js';
+import { isStuck } from './market.js';
 
 // Klucz N zawiera funkcję przekształcającą zapis z wersji N do N + 1.
 // Przy zmianie schematu: zwiększ SAVE_VERSION i dopisz tu migrację.
@@ -27,7 +29,7 @@ function migrate(data) {
 // Przepisuje do świeżego stanu tylko znane i poprawne pola. Brakujące pola
 // dostają wartość startową, a wartości ponad limit są do niego przycinane.
 // Każda korekta błędnej wartości oznacza zapis jako naprawiony.
-function sanitize(data) {
+export function sanitize(data) {
   const state = createInitialState();
   let repaired = false;
 
@@ -54,6 +56,11 @@ function sanitize(data) {
   }
   copyGroup('resources', isValidAmount, MAX_RESOURCE_AMOUNT);
   copyGroup('buildings', isValidCount, MAX_BUILDING_COUNT);
+
+  if (isStuck(state)) {
+    state.credits = STARTING_CREDITS;
+    repaired = true;
+  }
   return { state, repaired };
 }
 
