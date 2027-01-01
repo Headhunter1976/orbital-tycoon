@@ -11,6 +11,8 @@ export const MAX_TICK_SECONDS = 120;
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'orbital-tycoon.save';
 export const SAVE_BACKUP_KEY = 'orbital-tycoon.save.backup';
+// Blokada wyznaczająca jedyną kartę, która gra i zapisuje.
+export const WRITER_LOCK_NAME = 'orbital-tycoon.writer';
 export const AUTOSAVE_INTERVAL_MS = 10_000;
 
 // --- Ekonomia ---

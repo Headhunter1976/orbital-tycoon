@@ -6,6 +6,7 @@ import {
   SAVE_KEY,
   SAVE_VERSION,
   STARTING_CREDITS,
+  WRITER_LOCK_NAME,
 } from './config.js';
 import { createInitialState, isValidAmount } from './engine.js';
 import { isStuck } from './market.js';
@@ -91,13 +92,60 @@ function parseSave(raw) {
   }
 }
 
+// Wyznacza jedną aktywną kartę. onActive rusza od razu albo po zamknięciu karty,
+// która grała wcześniej; w tym drugim przypadku najpierw wywoływane jest onWaiting.
+// Blokada trwa do zamknięcia karty. Bez Web Locks (np. strona po http) karta
+// jest aktywna od razu, a nadpisaniom zapobiega samo isStale().
+export async function claimWriter(
+  { onActive, onWaiting },
+  locks = globalThis.navigator?.locks,
+) {
+  let active = false;
+  const activate = () => {
+    active = true;
+    onActive();
+  };
+  const hold = () => {
+    activate();
+    return new Promise(() => {});
+  };
+
+  if (!locks) {
+    activate();
+    return;
+  }
+  try {
+    await locks.request(WRITER_LOCK_NAME, { ifAvailable: true }, (lock) => lock && hold());
+    onWaiting();
+    await locks.request(WRITER_LOCK_NAME, hold);
+  } catch (error) {
+    if (active) throw error;
+    console.error('Blokada karty jest niedostępna', error);
+    activate();
+  }
+}
+
 // Dostęp do zapisu z jednej karty.
 export function createSaveSession() {
   // Oryginał jest chroniony, gdy nadpisanie mogłoby bezpowrotnie usunąć postęp:
   // nie ma jego kopii albo pochodzi z nowszej wersji gry.
   let originalProtected = false;
+  // Treść zapisu ostatnio odczytana lub zapisana przez tę kartę. Pełni rolę
+  // rewizji: inna treść w pamięci oznacza, że zapisał ktoś inny.
+  let knownRaw = null;
+
+  const isStale = () => localStorage.getItem(SAVE_KEY) !== knownRaw;
 
   return {
+    // Czy zapis zmienił się poza tą kartą.
+    isStale() {
+      try {
+        return isStale();
+      } catch {
+        return false;
+      }
+    },
+
     isOriginalProtected: () => originalProtected,
 
     // Zgoda gracza na nadpisanie chronionego oryginału.
@@ -109,12 +157,14 @@ export function createSaveSession() {
     // backedUp: czy oryginał niewczytany w całości ma kopię
     load() {
       originalProtected = false;
+      knownRaw = null;
       let raw;
       try {
         raw = localStorage.getItem(SAVE_KEY);
       } catch {
         return { state: createInitialState(), status: 'unavailable', backedUp: false };
       }
+      knownRaw = raw;
       if (raw === null) return { state: createInitialState(), status: 'new', backedUp: false };
 
       const { state, status } = parseSave(raw);
@@ -123,11 +173,14 @@ export function createSaveSession() {
       return { state, status, backedUp };
     },
 
-    // Zwraca 'saved' | 'protected' | 'failed'.
+    // Zwraca 'saved' | 'stale' | 'protected' | 'failed'.
     save(state) {
-      if (originalProtected) return 'protected';
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({ saveVersion: SAVE_VERSION, ...state }));
+        if (isStale()) return 'stale';
+        if (originalProtected) return 'protected';
+        const raw = JSON.stringify({ saveVersion: SAVE_VERSION, ...state });
+        localStorage.setItem(SAVE_KEY, raw);
+        knownRaw = raw;
         return 'saved';
       } catch (error) {
         console.error('Nie udało się zapisać gry', error);
@@ -135,10 +188,12 @@ export function createSaveSession() {
       }
     },
 
-    // Usuwa zapis na wyraźne życzenie gracza. Zwraca 'reset' | 'failed'.
+    // Usuwa zapis na wyraźne życzenie gracza. Zwraca 'reset' | 'stale' | 'failed'.
     reset() {
       try {
+        if (isStale()) return 'stale';
         localStorage.removeItem(SAVE_KEY);
+        knownRaw = null;
       } catch (error) {
         console.error('Nie udało się usunąć zapisu', error);
         return 'failed';

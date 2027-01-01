@@ -83,7 +83,10 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
     if (window.confirm('Usunąć zapis i zacząć od nowa? Tego nie da się cofnąć.')) onReset();
   });
 
-  function render(state) {
+  // playable: false blokuje wszystkie akcje, gdy karta nie jest aktywna.
+  function render(state, playable) {
+    byId('save').disabled = !playable;
+    byId('reset').disabled = !playable;
     setText(credits, formatAmount(state.credits));
 
     const rates = getProductionRates(state);
@@ -93,7 +96,7 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
       setText(row.rate, `+${formatRate(rates[id])}/s`);
       setText(row.price, `${formatRate(getPrice(id))} kr/szt.`);
       setText(row.sell, `Sprzedaj za ${formatAmount(value)} kr`);
-      row.sell.disabled = quantity === 0;
+      row.sell.disabled = !playable || quantity === 0;
     }
 
     for (const [id, row] of Object.entries(buildingRows)) {
@@ -104,14 +107,15 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
           ? 'Maksymalna liczba'
           : `Kup za ${formatCost(getBuildingCost(state, id))} kr`,
       );
-      row.buy.disabled = !canAffordBuilding(state, id);
+      row.buy.disabled = !playable || !canAffordBuilding(state, id);
     }
   }
 
   function showNotice(text, actionLabel, onAction) {
     byId('notice-text').textContent = text;
-    noticeAction.textContent = actionLabel;
-    noticeAction.onclick = onAction;
+    noticeAction.hidden = !onAction;
+    noticeAction.textContent = actionLabel ?? '';
+    noticeAction.onclick = onAction ?? null;
     notice.hidden = false;
   }
 
@@ -150,6 +154,7 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
       const messages = {
         saved: ['Gra zapisana.'],
         protected: ['Zapis jest wstrzymany, żeby nie nadpisać oryginału.', 'warn'],
+        stale: ['Inna karta zmieniła zapis. Ta karta jest wstrzymana.', 'warn'],
         failed: ['Nie udało się zapisać gry.', 'error'],
       };
       addLog(...messages[result]);
@@ -162,6 +167,14 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
     hideNotice() {
       notice.hidden = true;
     },
+    showWaitingNotice: () =>
+      showNotice('Gra jest otwarta w innej karcie. Zamknij tamtą, a ta przejmie grę.'),
+    showStaleNotice: (onReload) =>
+      showNotice(
+        'Zapis zmienił się w innej karcie. Ta jest wstrzymana, żeby go nie nadpisać.',
+        'Wczytaj aktualny zapis',
+        onReload,
+      ),
     showProtectedNotice(backedUp, onOverwrite) {
       const risk = backedUp
         ? 'Jego kopia zostanie w przeglądarce.'
