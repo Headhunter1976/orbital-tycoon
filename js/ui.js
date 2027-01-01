@@ -6,7 +6,12 @@ import {
   RESOURCES,
   SCIENTIFIC_NUMBER_FROM,
 } from './config.js';
-import { canAffordBuilding, getBuildingCost, getProductionRates } from './engine.js';
+import {
+  canAffordBuilding,
+  getBuildingCost,
+  getProductionRates,
+  isBuildingMaxed,
+} from './engine.js';
 import { getPrice, getSaleQuote } from './market.js';
 
 // Zasoby zaokrąglamy w dół, a koszty w górę, żeby ekran nigdy nie sugerował,
@@ -91,7 +96,12 @@ export function createUI({ onBuy, onSell, onSave, onReset }) {
 
     for (const [id, row] of Object.entries(buildingRows)) {
       setText(row.count, `×${formatAmount(state.buildings[id])}`);
-      setText(row.buy, `Kup za ${formatCost(getBuildingCost(state, id))} kr`);
+      setText(
+        row.buy,
+        isBuildingMaxed(state, id)
+          ? 'Maksymalna liczba'
+          : `Kup za ${formatCost(getBuildingCost(state, id))} kr`,
+      );
       row.buy.disabled = !canAffordBuilding(state, id);
     }
   }

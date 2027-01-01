@@ -1,23 +1,36 @@
-import { RESOURCES } from './config.js';
-import { isValidAmount } from './engine.js';
+import { MAX_CREDITS, MAX_RESOURCE_AMOUNT, RESOURCES } from './config.js';
+import { isValidAmount, isValidCredits } from './engine.js';
+
+const NO_SALE = { quantity: 0, value: 0 };
 
 // Na razie cena jest stała. Dynamiczne ceny i ich historia trafią tutaj.
 export function getPrice(resourceId) {
   return RESOURCES[resourceId].basePrice;
 }
 
-// Sprzedawane są tylko pełne jednostki, ułamek zostaje w magazynie.
+// Oferta obejmuje pełne jednostki (ułamek zostaje w magazynie), najwyżej tyle,
+// ile zmieści się w limicie kredytów. Każdą niepustą ofertę da się wykonać.
 export function getSaleQuote(state, resourceId) {
-  const quantity = Math.floor(state.resources[resourceId]);
-  return { quantity, value: quantity * getPrice(resourceId) };
+  const amount = state.resources[resourceId];
+  const price = getPrice(resourceId);
+  if (!isValidAmount(amount) || !isValidAmount(price) || price === 0) return NO_SALE;
+  if (!isValidCredits(state.credits)) return NO_SALE;
+
+  const quantity = Math.min(
+    Math.floor(amount),
+    MAX_RESOURCE_AMOUNT,
+    Math.floor((MAX_CREDITS - state.credits) / price),
+  );
+  const value = Math.floor(quantity * price);
+  if (value <= 0 || !isValidCredits(state.credits + value)) return NO_SALE;
+  return { quantity, value };
 }
 
-// Sprzedaje cały zapas surowca. Zwraca rozliczenie albo null, gdy nic nie sprzedano.
+// Sprzedaje surowiec zgodnie z ofertą. Zwraca rozliczenie albo null, gdy nic nie sprzedano.
 export function sellResource(state, resourceId) {
   const quote = getSaleQuote(state, resourceId);
-  const nextCredits = state.credits + quote.value;
-  if (quote.quantity <= 0 || !isValidAmount(nextCredits)) return null;
+  if (quote.quantity === 0) return null;
   state.resources[resourceId] -= quote.quantity;
-  state.credits = nextCredits;
+  state.credits += quote.value;
   return quote;
 }

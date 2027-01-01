@@ -1,4 +1,11 @@
-import { SAVE_BACKUP_KEY, SAVE_KEY, SAVE_VERSION } from './config.js';
+import {
+  MAX_BUILDING_COUNT,
+  MAX_CREDITS,
+  MAX_RESOURCE_AMOUNT,
+  SAVE_BACKUP_KEY,
+  SAVE_KEY,
+  SAVE_VERSION,
+} from './config.js';
 import { createInitialState, isValidAmount } from './engine.js';
 
 // Klucz N zawiera funkcję przekształcającą zapis z wersji N do N + 1.
@@ -7,7 +14,7 @@ const MIGRATIONS = {};
 
 const isRecord = (value) =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-const isValidCount = (value) => isValidAmount(value) && Number.isInteger(value);
+const isValidCount = (value) => Number.isSafeInteger(value) && value >= 0;
 
 function migrate(data) {
   let current = data;
@@ -18,29 +25,35 @@ function migrate(data) {
 }
 
 // Przepisuje do świeżego stanu tylko znane i poprawne pola. Brakujące pola
-// dostają wartość startową, błędne dodatkowo oznaczają zapis jako naprawiony.
+// dostają wartość startową, a wartości ponad limit są do niego przycinane.
+// Każda korekta błędnej wartości oznacza zapis jako naprawiony.
 function sanitize(data) {
   const state = createInitialState();
   let repaired = false;
 
-  const copyField = (target, source, key, isValid) => {
-    if (source[key] === undefined) return;
-    if (isValid(source[key])) target[key] = source[key];
-    else repaired = true;
+  const copyField = (target, source, key, isValid, max) => {
+    const value = source[key];
+    if (value === undefined) return;
+    if (isValid(value)) target[key] = Math.min(value, max);
+    if (target[key] !== value) repaired = true;
   };
-  const copyGroup = (group, isValid) => {
+  const copyGroup = (group, isValid, max) => {
     if (!isRecord(data[group])) {
       repaired = true;
       return;
     }
     for (const id of Object.keys(state[group])) {
-      copyField(state[group], data[group], id, isValid);
+      copyField(state[group], data[group], id, isValid, max);
     }
   };
 
-  copyField(state, data, 'credits', isValidAmount);
-  copyGroup('resources', isValidAmount);
-  copyGroup('buildings', isValidCount);
+  copyField(state, data, 'credits', isValidAmount, MAX_CREDITS);
+  if (!Number.isInteger(state.credits)) {
+    state.credits = Math.floor(state.credits);
+    repaired = true;
+  }
+  copyGroup('resources', isValidAmount, MAX_RESOURCE_AMOUNT);
+  copyGroup('buildings', isValidCount, MAX_BUILDING_COUNT);
   return { state, repaired };
 }
 

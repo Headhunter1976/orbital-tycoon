@@ -1,5 +1,8 @@
 import {
   BUILDINGS,
+  MAX_BUILDING_COUNT,
+  MAX_CREDITS,
+  MAX_RESOURCE_AMOUNT,
   MAX_TICK_SECONDS,
   RESOURCES,
   STARTING_CREDITS,
@@ -8,6 +11,12 @@ import {
 
 export function isValidAmount(value) {
   return Number.isFinite(value) && value >= 0;
+}
+
+// Kredyty są zawsze liczbą całkowitą w bezpiecznym zakresie, dzięki czemu
+// każda zmiana salda jest dokładna.
+export function isValidCredits(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= MAX_CREDITS;
 }
 
 export function createInitialState() {
@@ -24,9 +33,14 @@ export function getBuildingCost(state, buildingId) {
   return Math.ceil(baseCost * costGrowth ** state.buildings[buildingId]);
 }
 
+export function isBuildingMaxed(state, buildingId) {
+  return state.buildings[buildingId] >= MAX_BUILDING_COUNT;
+}
+
 export function canAffordBuilding(state, buildingId) {
+  if (isBuildingMaxed(state, buildingId)) return false;
   const cost = getBuildingCost(state, buildingId);
-  return isValidAmount(cost) && state.credits >= cost;
+  return isValidCredits(cost) && isValidCredits(state.credits) && state.credits >= cost;
 }
 
 export function buyBuilding(state, buildingId) {
@@ -52,7 +66,7 @@ export function tick(state, deltaSeconds) {
   const seconds = Math.min(deltaSeconds, MAX_TICK_SECONDS);
   for (const [id, rate] of Object.entries(getProductionRates(state))) {
     const next = state.resources[id] + rate * seconds;
-    if (isValidAmount(next)) state.resources[id] = next;
+    if (isValidAmount(next)) state.resources[id] = Math.min(next, MAX_RESOURCE_AMOUNT);
   }
 }
 

@@ -16,6 +16,12 @@ export const AUTOSAVE_INTERVAL_MS = 10_000;
 // --- Ekonomia ---
 // Musi wystarczyć na najtańszy budynek, inaczej nowa gra nie ma ruchu.
 export const STARTING_CREDITS = 15;
+// Górne limity trzymają obliczenia w zakresie dokładnych liczb całkowitych
+// (Number.MAX_SAFE_INTEGER, ok. 9e15).
+export const MAX_CREDITS = 1e15;
+export const MAX_RESOURCE_AMOUNT = 1e12;
+// Koszt ostatniej dozwolonej sztuki każdego budynku musi mieścić się w MAX_CREDITS.
+export const MAX_BUILDING_COUNT = 190;
 
 // basePrice: kredyty za jednostkę
 export const RESOURCES = {
